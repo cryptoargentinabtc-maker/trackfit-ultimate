@@ -1703,7 +1703,7 @@ function exportToExcel(profiles){
     }
     rows.push(["═══════════════════"]);rows.push([]);
   });
-  const csv=rows.map(r=>r.map(cell=>{const s=String(cell).replace(/"/g,'""'  );return s.includes(",")||s.includes("\n")||s.includes('"')?\`"${s}"\`:s;}).join(",")).join("\n");
+  const csv=rows.map(r=>r.map(cell=>{const s=String(cell).replace(/"/g,'""');return(s.includes(",")||s.includes("\n")||s.includes('"'))?'"'+s+'"':s;}).join(",")).join("\n");
   const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8;"});
   const url=URL.createObjectURL(blob);
   const a=document.createElement("a");
