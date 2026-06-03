@@ -821,7 +821,7 @@ function SessionView({day,setDay,history,setHistory}){
                   const restSec=ex.rest?.match(/(\d+)s/)?.[1];
                   const isBoxJ=ex.liftKey==="boxjump";
                   return(
-                    <div key={ex.id} style={{opacity:isDone?.38:1,transition:"opacity .2s"}}>
+                    <div key={ex.id} style={{opacity:isDone?0.38:1,transition:"opacity .2s"}}>
                       <div style={{padding:"14px 20px",display:"flex",gap:12,alignItems:"flex-start"}}>
                         <button onClick={()=>setChecked(p=>({...p,[ex.id]:!p[ex.id]}))} className="tap"
                           style={{width:24,height:24,borderRadius:7,flexShrink:0,marginTop:1,background:isDone?phColor:"transparent",border:`2px solid ${isDone?phColor:T.borderB}`,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",transition:"all .15s"}}>
