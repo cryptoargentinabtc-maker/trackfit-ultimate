@@ -588,9 +588,9 @@ function ExEditor({ex,phases,onSave,onClose,onDelete}){
         </div>
         <div style={{marginBottom:14}}>
           <MM s={9} c={T.muted}>LINK DE REFERENCIA (YouTube, etc.)</MM>
-          <input value={e.link||""} onChange={ev=>f("link",ev.target.value)} placeholder="https://youtube.com/..."
+          <input value={e.link||""} onChange={ev=>f("link",ev.target.value.trim())} placeholder="https://youtube.com/..."
             style={{...INP({color:T.cyan}),marginTop:5}}/>
-          {e.link&&<div style={{marginTop:5,fontSize:11,color:T.cyan}}>🔗 {e.link.slice(0,50)}...</div>}
+          {e.link&&e.link.length>5&&<div style={{marginTop:5,fontSize:11,color:T.cyan,wordBreak:"break-all"}}>🔗 {e.link.slice(0,60)}</div>}
         </div>
         <Row g={16} style={{marginBottom:14,flexWrap:"wrap"}}>
           {[["xfer","⚡ Transferencia fútbol",T.acc],["trackable","📊 Registrar peso/reps",T.blue]].map(([key,label,color])=>(
@@ -621,7 +621,17 @@ function ExEditor({ex,phases,onSave,onClose,onDelete}){
         )}
         <Row g={10}>
           <button onClick={onDelete} className="tap" style={{flex:1,background:T.red+"14",border:`1px solid ${T.red}30`,borderRadius:12,padding:"13px",color:T.red,fontSize:13,fontWeight:700,cursor:"pointer"}}>🗑 Eliminar</button>
-          <button onClick={()=>onSave(e)} className="tap" style={{flex:2,background:T.acc,color:T.bg,border:"none",borderRadius:12,padding:"13px",fontFamily:"'Bebas Neue'",fontSize:18,letterSpacing:"0.08em",cursor:"pointer"}}>GUARDAR</button>
+          <button onClick={()=>{
+            try{
+              const safe={...e,
+                link:(e.link||"").replace(/[`'"\\]/g,"").trim(),
+                tip:(e.tip||"").trim(),
+                name:(e.name||"").trim(),
+                focus:(e.focus||"").trim(),
+              };
+              onSave(safe);
+            }catch(err){console.warn("save err",err);}
+          }} className="tap" style={{flex:2,background:T.acc,color:T.bg,border:"none",borderRadius:12,padding:"13px",fontFamily:"'Bebas Neue'",fontSize:18,letterSpacing:"0.08em",cursor:"pointer"}}>GUARDAR</button>
         </Row>
       </div>
     </div>
@@ -715,7 +725,26 @@ function SessionView({day,setDay,history,setHistory}){
   const allEx=day.exercises.length;
   const doneCount=Object.values(checked).filter(Boolean).length;
 
-  function saveEx(updated){setDay(d=>({...d,exercises:d.exercises.map(e=>e.id===updated.id?updated:e)}));setEditEx(null);}
+  function saveEx(updated){
+    try{
+      const safe={
+        ...updated,
+        link:(updated.link||"").trim(),
+        tip:(updated.tip||"").trim(),
+        name:(updated.name||"").trim(),
+        focus:(updated.focus||"").trim(),
+        sets:(updated.sets||"").toString(),
+        reps:(updated.reps||"").toString(),
+        rest:(updated.rest||"").toString(),
+        phase:(updated.phase||"").toString(),
+      };
+      setDay(d=>({...d,exercises:d.exercises.map(e=>e.id===safe.id?safe:e)}));
+      setEditEx(null);
+    }catch(err){
+      console.warn("saveEx error",err);
+      setEditEx(null);
+    }
+  }
   function delEx(id){setDay(d=>({...d,exercises:d.exercises.filter(e=>e.id!==id)}));setEditEx(null);}
   function addNewEx(ex){setDay(d=>({...d,exercises:[...d.exercises,ex]}));setAddEx(false);}
   function saveLog(entry){setHistory(p=>[entry,...p]);}
@@ -815,10 +844,11 @@ function SessionView({day,setDay,history,setHistory}){
                           {isBoxJ&&<div style={{marginTop:5,fontSize:11,color:T.orange,lineHeight:1.5,fontWeight:500}}>📦 Registrá: saltos × altura del cajón (cm)</div>}
                           {ex.tip&&<div style={{marginTop:7,fontSize:11,color:T.muted,lineHeight:1.6,paddingLeft:10,borderLeft:`2px solid ${phColor}33`}}>{ex.tip}</div>}
                           {/* Link */}
-                          {ex.link&&(
+                          {ex.link&&ex.link.length>5&&(
                             <div style={{marginTop:7}}>
                               <a href={ex.link} target="_blank" rel="noopener noreferrer"
-                                style={{display:"inline-flex",alignItems:"center",gap:6,background:T.blue+"12",border:`1px solid ${T.blue}25`,borderRadius:8,padding:"5px 10px",color:T.blue,fontSize:11,fontWeight:600,textDecoration:"none"}}>
+                                style={{display:"inline-flex",alignItems:"center",gap:6,background:T.blue+"12",border:`1px solid ${T.blue}25`,borderRadius:8,padding:"5px 10px",color:T.blue,fontSize:11,fontWeight:600,textDecoration:"none"}}
+                                onClick={e=>{e.stopPropagation();}}>
                                 🎥 Ver técnica
                               </a>
                             </div>
@@ -1673,14 +1703,7 @@ function exportToExcel(profiles){
     }
     rows.push(["═══════════════════"]);rows.push([]);
   });
-  const csv = rows.map(r =>
-  r.map(cell => {
-    const s = String(cell).replace(/"/g, '""');
-    return (s.includes(",") || s.includes("\n") || s.includes('"'))
-      ? `"${s}"`
-      : s;
-  }).join(",")
-).join("\n");
+  const csv=rows.map(r=>r.map(cell=>{const s=String(cell).replace(/"/g,'""'  );return s.includes(",")||s.includes("\n")||s.includes('"')?\`"${s}"\`:s;}).join(",")).join("\n");
   const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8;"});
   const url=URL.createObjectURL(blob);
   const a=document.createElement("a");
@@ -1690,10 +1713,89 @@ function exportToExcel(profiles){
 
 /* ─── LOCAL STORAGE ──────────────────────────────────────── */
 const SK="trackfit_v1";
-const loadLS=()=>{try{const r=localStorage.getItem(SK);return r?JSON.parse(r):null;}catch{return null;}};
-const saveLS=(d)=>{try{localStorage.setItem(SK,JSON.stringify(d));}catch(e){console.warn(e);}};
+
+const sanitize=(obj)=>{
+  if(obj===null||obj===undefined) return null;
+  if(typeof obj==="string") return obj;
+  if(typeof obj==="number"||typeof obj==="boolean") return obj;
+  if(Array.isArray(obj)) return obj.map(sanitize).filter(x=>x!==undefined);
+  if(typeof obj==="object"){
+    const clean={};
+    for(const[k,v] of Object.entries(obj)){
+      if(v!==undefined) clean[k]=sanitize(v);
+    }
+    return clean;
+  }
+  return obj;
+};
+
+const loadLS=()=>{
+  try{
+    const r=localStorage.getItem(SK);
+    if(!r) return null;
+    return JSON.parse(r);
+  }catch(e){
+    console.warn("loadLS error:",e);
+    try{localStorage.removeItem(SK);}catch{}
+    return null;
+  }
+};
+
+const saveLS=(d)=>{
+  try{
+    const clean=sanitize(d);
+    localStorage.setItem(SK,JSON.stringify(clean));
+  }catch(e){
+    console.warn("saveLS error:",e);
+    try{
+      const minimal=sanitize({
+        activeId:d.activeId,
+        profiles:(d.profiles||[]).map(p=>({
+          id:p.id,name:p.name,emoji:p.emoji,
+          history:p.history||[],
+          suppLog:p.suppLog||{},
+          bodyLog:p.bodyLog||[],
+          week:(p.week||[]).map(day=>({
+            ...day,
+            exercises:(day.exercises||[]).map(ex=>({
+              ...ex,
+              tip:(ex.tip||"").slice(0,200),
+              link:(ex.link||"")
+            }))
+          }))
+        }))
+      });
+      localStorage.setItem(SK,JSON.stringify(minimal));
+    }catch(e2){console.warn("saveLS fallback:",e2);}
+  }
+};
 
 /* ─── MAIN APP ───────────────────────────────────────────── */
+function ErrorBoundary({children}){
+  const[err,setErr]=useState(null);
+  useEffect(()=>{
+    const handler=(e)=>{
+      console.error("App error:",e.error);
+      setErr(e.error?.message||"Error desconocido");
+    };
+    window.addEventListener("error",handler);
+    return()=>window.removeEventListener("error",handler);
+  },[]);
+  if(err) return(
+    <div style={{minHeight:"100vh",background:"#070709",color:"#F0F0FF",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:24,fontFamily:"Inter,sans-serif"}}>
+      <div style={{fontSize:40,marginBottom:16}}>⚠️</div>
+      <div style={{fontFamily:"'Bebas Neue'",fontSize:24,color:"#C8FF00",marginBottom:8}}>ERROR DETECTADO</div>
+      <div style={{fontSize:12,color:"#444",marginBottom:24,textAlign:"center",lineHeight:1.6}}>{err}</div>
+      <button onClick={()=>{setErr(null);try{localStorage.removeItem("trackfit_v1");}catch{}window.location.reload();}}
+        style={{background:"#C8FF00",color:"#070709",border:"none",borderRadius:12,padding:"14px 28px",fontFamily:"'Bebas Neue'",fontSize:18,cursor:"pointer"}}>
+        REINICIAR APP
+      </button>
+      <div style={{marginTop:12,fontSize:11,color:"#333"}}>Tus datos del historial pueden recuperarse si no limpiás el storage</div>
+    </div>
+  );
+  return children;
+}
+
 export default function App(){
   boot();
   const[profiles,setProfiles]=useState(()=>{
@@ -1752,6 +1854,7 @@ export default function App(){
   }
 
   return(
+    <ErrorBoundary>
     <div style={{minHeight:"100vh",background:T.bg,color:T.text,fontFamily:"'Inter',sans-serif",display:"flex",flexDirection:"column",maxWidth:480,margin:"0 auto"}}>
 
       {/* Top bar */}
@@ -1858,5 +1961,6 @@ export default function App(){
         </div>
       )}
     </div>
+    </ErrorBoundary>
   );
 }
